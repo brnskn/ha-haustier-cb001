@@ -1,5 +1,5 @@
 /* Kedi Kumu card — cat profiles, visit labelling and litter box controls (English / Türkçe). */
-const KK_VERSION = "1.1.0";
+const KK_VERSION = "1.2.0";
 
 const KK_I18N = {
   en: {
@@ -228,7 +228,7 @@ class KediKumuCard extends HTMLElement {
   }
 
   setConfig(config) {
-    this._config = { show_controls: true, recent: 6, ...config };
+    this._config = { show_controls: true, ...config };
     this.toggleAttribute("compact", !!this._config.compact);
     if (this._root) this._render();
   }
@@ -439,7 +439,6 @@ class KediKumuCard extends HTMLElement {
       ${this._renderToday(d)}
       ${this._renderGauges(d)}
       ${this._renderInfo(d)}
-      ${this._renderRecent(d)}
       ${this._config.show_controls ? this._renderControls(d) : ""}`}`;
   }
 
@@ -473,6 +472,7 @@ class KediKumuCard extends HTMLElement {
             cur ? `<small>${kg(cur.weight)} kg</small>` : ""
           }</div>
           ${d.cats.length ? `<button class="icon add-cat" data-action="add-cat" title="${T("add_cat")}" aria-label="${T("add_cat")}"><ha-icon icon="mdi:plus"></ha-icon></button>` : ""}
+          <button class="icon add-cat" data-action="settings" title="${T("settings")}" aria-label="${T("settings")}"><ha-icon icon="mdi:cog"></ha-icon></button>
         </div>
       </div>`;
   }
@@ -580,16 +580,6 @@ class KediKumuCard extends HTMLElement {
       </div>`;
   }
 
-  _renderRecent(d) {
-    const rows = d.visits.slice(-this._config.recent).reverse();
-    if (!rows.length) return `<div class="section"><div class="muted center">${T("no_visits_yet")}</div></div>`;
-    return `
-      <div class="section recent">
-        <div class="sec-title"><span>${T("recent")}</span><button class="link" data-action="history">${T("all")}</button></div>
-        ${rows.map((v) => this._row(v)).join("")}
-      </div>`;
-  }
-
   _row(v) {
     const cat = this._cat(v.cat_id);
     return `
@@ -616,7 +606,7 @@ class KediKumuCard extends HTMLElement {
         ${d.hooked ? btn(ster ? "stop-sterilize" : "sterilize", "mdi:shield-sun-outline", ster ? T("stop_ster") : T("sterilize"), ster, !ster && busy) : ""}
         ${light ? btn("light", "mdi:lightbulb", T("drum_light"), light.state === "on", false) : ""}
         ${auto ? btn("auto", "mdi:autorenew", T("auto_clean"), auto.state === "on", false) : ""}
-        <button class="ctl" data-action="settings"><ha-icon icon="mdi:cog"></ha-icon><span>${T("settings")}</span></button>
+        <button class="ctl" data-action="history"><ha-icon icon="mdi:history"></ha-icon><span>${T("history")}</span></button>
       </div>`;
   }
 
@@ -1213,7 +1203,7 @@ button:disabled { opacity: .45; cursor: default; }
 .dot { position: absolute; top: 10px; width: 16px; height: 16px; margin-left: -8px; border-radius: 50%; background: var(--c); border: 2px solid var(--card-background-color, #fff); box-shadow: 0 1px 3px rgba(0,0,0,.25); }
 .dot.unk { background: repeating-linear-gradient(45deg, #9e9e9e, #9e9e9e 3px, #c4c4c4 3px, #c4c4c4 6px); }
 .tl-ticks { position: absolute; left: 0; right: 0; top: 28px; display: flex; justify-content: space-between; font-size: .7em; color: var(--secondary-text-color); }
-.recent, .list { display: grid; gap: 2px; }
+.list { display: grid; gap: 2px; }
 .row { display: flex; align-items: center; gap: 12px; padding: 8px 6px; border-radius: 12px; text-align: left; width: 100%; }
 .row:hover { background: var(--kk-soft); }
 .row-main { flex: 1; min-width: 0; }

@@ -122,7 +122,6 @@ type: custom:kedi-kumu-card
 | `language` | profile language | `en` or `tr`. Anything other than Turkish falls back to English. Dates and numbers follow the same locale. |
 | `compact` | `false` | Only status, questions and cat tiles, plus a one-line summary. Good for an overview page. |
 | `show_controls` | `true` | Show the clean, light and auto clean buttons. |
-| `recent` | `6` | Number of recent visits shown. |
 
 Cat photos are resized to 512×512 in the browser and stored under `<config>/kedi_kumu/photos/` with random file names.
 
