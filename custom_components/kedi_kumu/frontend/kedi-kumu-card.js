@@ -1,5 +1,5 @@
 /* Kedi Kumu card — cat profiles, visit labelling and litter box controls (English / Türkçe). */
-const KK_VERSION = "1.2.0";
+const KK_VERSION = "1.2.1";
 
 const KK_I18N = {
   en: {
@@ -45,7 +45,7 @@ const KK_I18N = {
     start: "Start", end: "End", sched_clean: "Scheduled cleaning", sched_ster: "Scheduled sterilization", add_time: "+ Add time",
     pour: "Empty litter", pour_desc: "Dumps all litter from the drum into the bag, for a litter change", pour_btn: "Empty",
     local_err: "Couldn't reach the litter box on the local network: {err}", delete: "Delete",
-    no_sched_clean: "No scheduled cleaning", no_sched_ster: "No scheduled sterilization", min: "min", close: "Close",
+    no_sched_clean: "No scheduled cleaning", no_sched_ster: "No scheduled sterilization", min: "min", close: "Close", back: "Back",
     st_last_weight: "Last weight", st_average: "Average", st_change: "Change", st_today: "Today", visits_n: "{n} visits",
     visits_n_one: "{n} visit", st_daily: "Daily avg.", st_dur: "Avg. time",
     learn_ok: "I recognize this cat by weight ({n} readings, ±{s} g)",
@@ -102,7 +102,7 @@ const KK_I18N = {
     start: "Başlangıç", end: "Bitiş", sched_clean: "Planlı temizlik", sched_ster: "Planlı sterilizasyon", add_time: "+ Saat ekle",
     pour: "Kumu boşalt", pour_desc: "Kum değiştirmek için tamburdaki tüm kumu poşete boşaltır", pour_btn: "Boşalt",
     local_err: "Kum kabına yerel ağdan ulaşılamadı: {err}", delete: "Sil",
-    no_sched_clean: "Planlı temizlik yok", no_sched_ster: "Planlı sterilizasyon yok", min: "dk", close: "Kapat",
+    no_sched_clean: "Planlı temizlik yok", no_sched_ster: "Planlı sterilizasyon yok", min: "dk", close: "Kapat", back: "Geri",
     st_last_weight: "Son kilo", st_average: "Ortalama", st_change: "Değişim", st_today: "Bugün", visits_n: "{n} ziyaret",
     st_daily: "Günlük ort.", st_dur: "Ort. süre",
     learn_ok: "Ağırlığından tanıyorum ({n} ölçüm, ±{s} g)",
@@ -632,18 +632,20 @@ class KediKumuCard extends HTMLElement {
         return this._openHistory(el.dataset.filter);
       case "close":
         return this._closeDialog();
+      case "back":
+        return this._goBack();
       case "assign": {
         el.classList.add("chosen");
         const catId = el.dataset.cat === "none" ? null : el.dataset.cat;
         const name = catId ? this._cat(catId)?.name : T("not_cat");
         await this._ws({ type: "kedi_kumu/visit/assign", visit_id: el.dataset.visit, cat_id: catId }, T("saved_as", { name }));
-        if (this._view?.type === "visit") this._closeDialog();
+        if (this._view?.type === "visit") this._goBack();
         return;
       }
       case "delete-visit":
         if (!confirm(T("del_visit_q"))) return;
         await this._ws({ type: "kedi_kumu/visit/delete", visit_id: el.dataset.id }, T("visit_deleted"));
-        return this._closeDialog();
+        return this._goBack();
       case "reset-scale":
         return this._ws({ type: "kedi_kumu/reset_scale" });
       case "clean":
@@ -839,6 +841,14 @@ class KediKumuCard extends HTMLElement {
     if (!this._dlg.open) this._dlg.showModal();
   }
 
+  /** Back to the list or cat a visit was opened from; close if there is none. */
+  _goBack() {
+    const back = this._view?.back;
+    if (back?.type === "history") return this._openHistory(back.filter);
+    if (back?.type === "cat" && this._cat(back.id)) return this._openCat(back.id);
+    return this._closeDialog();
+  }
+
   _closeDialog() {
     if (this._dlg.open) this._dlg.close();
     this._view = null;
@@ -861,8 +871,9 @@ class KediKumuCard extends HTMLElement {
     if (box) box.scrollTop = scroll;
   }
 
-  _dlgHead(title, extra = "") {
-    return `<div class="dlg-head"><div class="dlg-title">${title}</div>${extra}<button class="icon" data-action="close" aria-label="${T("close")}"><ha-icon icon="mdi:close"></ha-icon></button></div>`;
+  _dlgHead(title, extra = "", back = false) {
+    const b = back ? `<button class="icon" data-action="back" aria-label="${T("back")}"><ha-icon icon="mdi:arrow-left"></ha-icon></button>` : "";
+    return `<div class="dlg-head">${b}<div class="dlg-title">${title}</div>${extra}<button class="icon" data-action="close" aria-label="${T("close")}"><ha-icon icon="mdi:close"></ha-icon></button></div>`;
   }
 
   _openCat(id) {
@@ -961,6 +972,11 @@ class KediKumuCard extends HTMLElement {
   _openVisit(id) {
     const v = this._visit(id);
     if (!v) return;
+    // Opened from the history list or a cat: the header gets a back button to it.
+    const from = this._view;
+    const back = from?.type === "visit" && from.id === id ? from.back
+      : from?.type === "history" ? { type: "history", filter: from.filter }
+      : from?.type === "cat" ? { type: "cat", id: from.id } : null;
     const d = this._data;
     const cat = this._cat(v.cat_id);
     const statusText = {
@@ -977,7 +993,7 @@ class KediKumuCard extends HTMLElement {
       )
       .join("");
     this._showDialog(
-      `${this._dlgHead(T("visit"))}
+      `${this._dlgHead(T("visit"), "", !!back)}
       <div class="visit-hero">
         ${this._avatar(cat || this._cat(v.suggestion), "lg")}
         <div>
@@ -994,7 +1010,7 @@ class KediKumuCard extends HTMLElement {
         <button class="pick none ${v.status === "not_cat" ? "sel" : ""}" data-action="assign" data-visit="${v.id}" data-cat="none"><div class="av sm unknown"><ha-icon icon="mdi:close"></ha-icon></div><span>${T("not_cat")}</span></button>
       </div>
       <div class="dlg-foot"><button class="danger-link" data-action="delete-visit" data-id="${v.id}"><ha-icon icon="mdi:delete-outline"></ha-icon>${T("del_visit")}</button></div>`}`,
-      { type: "visit", id }
+      { type: "visit", id, back }
     );
   }
 
