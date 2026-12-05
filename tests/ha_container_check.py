@@ -224,6 +224,30 @@ async def tracker_tests():
     check(tr.current is None and len(tr.visits) == n + 1 and not tr.visits[-1].get("closed_by"), "cat_out closes it as usual")
     tracker_mod.IDLE_CLOSE_DELAY = 120
 
+    # A weight logged while/just after the drawer cover was open is the scale settling: no question
+    now_ms = int(dt_util.utcnow().timestamp() * 1000)
+    tr.faults = 0
+    tr._handle_report([{"dpId": 22, "t": now_ms - 60000, "value": 8}])  # cover open
+    tr._handle_report([{"dpId": 22, "t": now_ms - 30000, "value": 0}])  # closed
+    sent.clear()
+    tr._handle_report([{"dpId": 24, "t": now_ms, "value": "cat_in"}])
+    tr._handle_report([{"dpId": 104, "t": now_ms + 100, "value": rec(3, 1390, 23, 51, 46)}])
+    tr._handle_report([{"dpId": 104, "t": now_ms + 60000, "value": rec(1, 0, 23, 52, 46)}])
+    v = tr.visits[-1]
+    check(v["weight"] == 1390 and v["status"] == ST_NOT_CAT and v["reason"] == "lid" and not v["anomaly"],
+          "unknown weight right after the cover closed -> not a cat")
+    check(not any(v["id"] in str(c) for c in sent) and v not in tr.pending(), "no question asked")
+    # a recognised cat right after the cover still counts
+    tr._handle_report([{"dpId": 104, "t": now_ms + 120000, "value": rec(3, 3800, 23, 53, 0)}])
+    tr._handle_report([{"dpId": 104, "t": now_ms + 150000, "value": rec(1, 0, 23, 53, 30)}])
+    check(tr.visits[-1]["weight"] == 3800 and tr.visits[-1]["status"] != ST_NOT_CAT, "a known cat after the cover is kept")
+    # later than LID_SETTLE: asked as usual
+    tr.lid_closed_at = dt_util.utcnow() - timedelta(minutes=10)
+    tr._handle_report([{"dpId": 104, "t": now_ms + 500000, "value": rec(3, 1391, 23, 59, 0)}])
+    tr._handle_report([{"dpId": 104, "t": now_ms + 530000, "value": rec(1, 0, 23, 59, 30)}])
+    check(tr.visits[-1]["weight"] == 1391 and tr.visits[-1]["status"] == ST_PENDING, "long after the cover: question as usual")
+    tr.assign(tr.visits[-1]["id"], None)
+
     # Fault alerts: critical for the chosen phones, time-sensitive for the rest
     check(tr._fault_push("mobile_app_test")["interruption-level"] == "critical", "fault alert critical without the option")
     entry.options["critical_services"] = ["mobile_app_a"]

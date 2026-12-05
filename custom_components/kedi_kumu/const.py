@@ -107,3 +107,8 @@ MAX_VISITS = 3000
 MAX_SAMPLES = 30
 VISIT_TIMEOUT = 20 * 60  # seconds before an unfinished visit is closed
 IDLE_CLOSE_DELAY = 120  # seconds in standby (no cat_out) before an open visit is closed
+# After the waste drawer cover was opened (bag change, litter refill) the scale
+# settles and the box may log a "visit" that matches no cat. Such a visit, if it
+# starts while the cover is open or within this many seconds after it closes,
+# is labelled "not a cat" instead of asking who it was.
+LID_SETTLE = 300

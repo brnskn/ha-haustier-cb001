@@ -53,6 +53,7 @@ from .const import (
     ST_PENDING,
     URL_PHOTOS,
     IDLE_CLOSE_DELAY,
+    LID_SETTLE,
     VISIT_TIMEOUT,
 )
 from .local import LocalBox, LocalError
@@ -126,6 +127,8 @@ class LitterTracker:
         self.raw_dps: dict[str, dict[str, Any]] = {}
         self.local = LocalBox(hass, self.device_id, self._local_key)
         self.bin = WasteBin()
+        self.lid_opened_at: datetime | None = None
+        self.lid_closed_at: datetime | None = None
 
     # ------------------------------------------------------------------ setup
     @property
@@ -306,10 +309,13 @@ class LitterTracker:
         _LOGGER.info("Fault bits %s -> %s %s (box status %s)", old_value, value, sorted(after), self.status)
         self.bin.on_full("full_fault" in after)
         if "box_out" in after - before:
+            self.lid_opened_at, self.lid_closed_at = now, None
             self.bin.on_drawer(True, now)
-        elif "box_out" in before - after and self.bin.on_drawer(False, now):
-            _LOGGER.info("Waste drawer was out long enough: bag counter reset")
-            self.hass.bus.async_fire(f"{DOMAIN}_bag_changed", {"source": "drawer"})
+        elif "box_out" in before - after:
+            self.lid_closed_at = now
+            if self.bin.on_drawer(False, now):
+                _LOGGER.info("Waste drawer was out long enough: bag counter reset")
+                self.hass.bus.async_fire(f"{DOMAIN}_bag_changed", {"source": "drawer"})
         self._save()
         for label in after - before:
             if label in self._fault_timers:
@@ -525,7 +531,17 @@ class LitterTracker:
                 visit["duration"] = max(0, int((end - start).total_seconds()))
         self._store_visit(visit)
 
+    def _after_lid(self, visit: dict) -> bool:
+        """The visit began while the drawer cover was open or just after it closed."""
+        start = dt_util.parse_datetime(visit.get("start") or "")
+        if start is None or self.lid_opened_at is None or start < self.lid_opened_at - timedelta(seconds=5):
+            return False
+        return self.lid_closed_at is None or start <= self.lid_closed_at + timedelta(seconds=LID_SETTLE)
+
     def _store_visit(self, visit: dict) -> None:
+        if visit["status"] == ST_PENDING and self._after_lid(visit):
+            _LOGGER.info("Visit %s (%s g) came with the drawer cover: not a cat", visit["id"], visit.get("weight"))
+            visit.update(status=ST_NOT_CAT, reason="lid", anomaly=False, suggestion=None)
         self.visits.append(visit)
         if len(self.visits) > MAX_VISITS:
             del self.visits[: len(self.visits) - MAX_VISITS]

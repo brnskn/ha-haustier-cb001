@@ -252,6 +252,8 @@ Names and meanings come from the device's Tuya thing model (`GET /v2.0/cloud/thi
 
 After a litter refill the box sometimes reports a visit that never ends: `cat_in` and a weight record (the added litter), then back to `standby` with no `cat_out`. A real visit always ends with `cat_out`, and the short `standby` blips during a visit last seconds, so an open visit is closed after 2 minutes in `standby` without cat activity (stored with `closed_by: standby`). Other unfinished visits are closed after 20 minutes.
 
+Opening the waste drawer cover (bag change, litter refill) also moves the scale, and the box may log a weight that matches no cat. A visit that matches no cat and starts while the cover is open, or within 5 minutes after it closes, is stored as "not a cat" (`reason: lid`) and no question is asked. A cat recognised in that window is kept as usual.
+
 DP 22 (`fault`) bits, in order: `motor_fault`, `g_sensor_fault`, `full_fault` (bag full), `box_out` (waste drawer cover not closed), `filter_fault` (filter expired). The box briefly raises `motor_fault` when it pauses the drum because a cat came near during cleaning. Each fault must last a grace period (motor and weight sensor 3 min, cover and filter 1 min, bag full 30 s) before it is shown or notified.
 
 DP 105–107 are only pushed when they change, so the integration stores their last value. The other data points are read over the LAN every 10 minutes and after each command.
